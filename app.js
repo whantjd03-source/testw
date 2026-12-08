@@ -3,7 +3,6 @@ const icons = {
   list: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h8"/>',
   chart: '<path d="M4 4v16h16M9 15v-3m5 3V8m5 7V5"/>',
   home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
-  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   file: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
   reset: '<path d="M4 10a8 8 0 1 1 1 7m-1-13v6h6"/>',
@@ -32,13 +31,14 @@ const seed = [
   ['통화 종료 후 오디오 출력이 복구되지 않음','Connectivity','Critical','Sometimes','P33C','김지우'],
   ['도움말 메뉴에서 번역 문구가 잘림','Settings','Comment','Once','P33A','최민재'],
 ];
-let issues = seed.map(([summary,module,severity,frequency,vehicles,submitter], index) => ({
+const sampleIssues = seed.map(([summary,module,severity,frequency,vehicles,submitter], index) => ({
   id: 'QA-' + (1084-index), summary, module, severity, frequency, submitter,
   vehicles: vehicles.split(','), version: index < 5 ? 'v2.8.1' : 'v2.8.0',
   testCase: 'TC-' + (210+index), category: ['Functional', 'Regression', 'Integration'][index%3],
   description: summary + '\n관련 테스트 케이스에서 확인한 샘플 이슈입니다.',
   url: 'https://example.com/?issue=QA-' + (1084-index)
 }));
+let issues = sampleIssues;
 const labels = {module:'모듈', severity:'중요도', frequency:'발생빈도', category:'테스트 유형'};
 const fields = Object.keys(labels);
 const pageSize = 8;
@@ -146,35 +146,10 @@ document.addEventListener('keydown', event => {
     $('query').focus();
   }
 });
-let directory;
-let folderFiles = [];
-let reading = false;
-const isIssueFile = name => !name.startsWith('~$') && /\.(xlsx|xlsm|csv)$/i.test(name);
-
 function setNotice(message, error = false) {
   $('notice').classList.toggle('error', error);
-  $('notice').textContent = message;
+  if ($('notice').textContent !== message) $('notice').textContent = message;
   $('notice').hidden = !message;
-}
-
-async function readLocalFiles(read) {
-  if (reading) return;
-  reading = true;
-  const controls = ['file', 'choose-folder', 'folder-input', 'folder-files', 'refresh-folder'];
-  controls.forEach(id => $(id).disabled = true);
-  try {
-    await read();
-  } catch (error) {
-    if (error.name === 'NotAllowedError') {
-      setNotice('브라우저에서 폴더 읽기 권한을 허용하거나 파일을 직접 열어 주세요.', true);
-    } else if (error.name !== 'AbortError') {
-      setNotice(error.message || '파일을 읽을 수 없습니다.', true);
-    }
-  } finally {
-    reading = false;
-    controls.forEach(id => $(id).disabled = false);
-    $('folder-files').disabled = !folderFiles.length;
-  }
 }
 
 async function showIssueFile(file) {
@@ -185,68 +160,83 @@ async function showIssueFile(file) {
   setNotice(number.format(issues.length) + '건을 불러왔습니다.');
 }
 
-async function showFolder(name, files) {
-  folderFiles = files.filter(file => isIssueFile(file.name)).sort((a, b) =>
-    b.lastModified - a.lastModified || a.name.localeCompare(b.name, 'ko')
-  );
-  $('folder-bar').hidden = false;
-  $('folder-name').textContent = $('folder-name').title = name;
-  $('refresh-label').textContent = directory ? '폴더 다시 읽기' : '폴더 다시 선택';
-  $('folder-files').replaceChildren(...folderFiles.map((file, index) => new Option(file.name, String(index))));
-  if (folderFiles.length) {
-    await showIssueFile(folderFiles[0]);
-  } else {
-    $('folder-files').append(new Option('지원하는 파일 없음', ''));
-    setNotice('선택한 폴더 바로 아래에 XLSX, XLSM 또는 CSV 파일을 넣고 다시 열어 주세요.', true);
+$('file').addEventListener('change', async event => {
+  const input = event.target;
+  const file = input.files[0];
+  if (!file) return;
+  input.disabled = true;
+  try {
+    await showIssueFile(file);
+  } catch (error) {
+    setNotice(error.message || '파일을 읽을 수 없습니다.', true);
+  } finally {
+    input.value = '';
+    input.disabled = false;
   }
-}
+});
 
-async function readDirectory(handle) {
-  setNotice('폴더에서 엑셀을 찾는 중…');
-  const files = [];
-  for await (const entry of handle.values()) {
-    if (entry.kind === 'file' && isIssueFile(entry.name)) {
-      files.push(await entry.getFile());
+function watchIssueFolder() {
+  if (!['http:', 'https:'].includes(location.protocol)) return;
+  let connected = false;
+  let loadedTag = '';
+  let empty = false;
+
+  async function update() {
+    try {
+      const response = await fetch('./api/issues/latest', {
+        cache: 'no-store',
+        headers: loadedTag ? {'If-None-Match': loadedTag} : {},
+      });
+      if (response.headers.get('X-Issue-Feed') !== '1') {
+        if (connected) setNotice('이슈 폴더에 다시 연결하는 중입니다.', true);
+        return;
+      }
+      connected = true;
+      $('file-picker').hidden = true;
+
+      if (response.status === 304) {
+        if ($('notice').classList.contains('error')) {
+          setNotice(number.format(issues.length) + '건을 불러왔습니다.');
+        }
+        return;
+      }
+      if (response.status === 204) {
+        if (!empty) {
+          empty = true;
+          loadedTag = '';
+          issues = sampleIssues;
+          $('source').textContent = '샘플 데이터';
+          $('source').removeAttribute('title');
+          renderData();
+        }
+        setNotice('issue-data 폴더에 엑셀을 넣으면 자동으로 표시됩니다.');
+        return;
+      }
+
+      empty = false;
+      if (response.status === 413) {
+        setNotice('가장 최근 파일이 15 MB를 넘습니다.', true);
+        return;
+      }
+      if (response.status !== 200) {
+        setNotice('파일 저장이 끝나면 다시 읽습니다.', true);
+        return;
+      }
+
+      const name = decodeURIComponent(response.headers.get('X-Issue-Filename'));
+      await showIssueFile(new File([await response.blob()], name));
+      loadedTag = response.headers.get('ETag') || '';
+    } catch (error) {
+      if (connected) setNotice(error.message || '엑셀을 읽을 수 없습니다.', true);
+    } finally {
+      if (connected) window.setTimeout(update, 5000);
     }
   }
-  directory = handle;
-  await showFolder(handle.name, files);
+
+  update();
 }
 
-$('choose-folder').addEventListener('click', () => {
-  if (typeof window.showDirectoryPicker !== 'function') {
-    $('folder-input').click();
-    return;
-  }
-  readLocalFiles(async () => {
-    const handle = await window.showDirectoryPicker({mode: 'read'});
-    await readDirectory(handle);
-  });
-});
-$('folder-input').addEventListener('change', event => {
-  const files = Array.from(event.target.files);
-  event.target.value = '';
-  if (!files.length) return;
-  const name = files[0].webkitRelativePath.split('/')[0];
-  const directFiles = files.filter(file => file.webkitRelativePath.split('/').length === 2);
-  readLocalFiles(async () => {
-    directory = undefined;
-    await showFolder(name, directFiles);
-  });
-});
-$('refresh-folder').addEventListener('click', () => {
-  if (directory) readLocalFiles(() => readDirectory(directory));
-  else $('folder-input').click();
-});
-$('folder-files').addEventListener('change', event => {
-  const file = folderFiles[Number(event.target.value)];
-  if (file) readLocalFiles(() => showIssueFile(file));
-});
-$('file').addEventListener('change', event => {
-  const file = event.target.files[0];
-  event.target.value = '';
-  if (file) readLocalFiles(() => showIssueFile(file));
-});
 window.addEventListener('hashchange', switchTab);
 renderData();
 switchTab();
+watchIssueFolder();
