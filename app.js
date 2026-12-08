@@ -3,7 +3,8 @@ const icons = {
   list: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h8"/>',
   chart: '<path d="M4 4v16h16M9 15v-3m5 3V8m5 7V5"/>',
   home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
-  upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
   reset: '<path d="M4 10a8 8 0 1 1 1 7m-1-13v6h6"/>',
   alert: '<path d="M12 8v5m0 4h.01M10.3 4.4l-8 14A1 1 0 0 0 3.2 20h17.6a1 1 0 0 0 .9-1.6l-8-14a2 2 0 0 0-3.4 0Z"/>',
@@ -145,28 +146,106 @@ document.addEventListener('keydown', event => {
     $('query').focus();
   }
 });
-$('file').addEventListener('change', async event => {
-  const input = event.target;
-  const file = input.files[0];
-  if (!file) return;
-  input.disabled = true;
-  $('upload-text').textContent = '가져오는 중…';
-  $('notice').hidden = true;
+let directory;
+let folderFiles = [];
+let reading = false;
+const isIssueFile = name => !name.startsWith('~$') && /\.(xlsx|xlsm|csv)$/i.test(name);
+
+function setNotice(message, error = false) {
+  $('notice').classList.toggle('error', error);
+  $('notice').textContent = message;
+  $('notice').hidden = !message;
+}
+
+async function readLocalFiles(read) {
+  if (reading) return;
+  reading = true;
+  const controls = ['file', 'choose-folder', 'folder-input', 'folder-files', 'refresh-folder'];
+  controls.forEach(id => $(id).disabled = true);
   try {
-    issues = await window.importIssues(file);
-    $('source').textContent = $('source').title = file.name;
-    renderData();
-    $('notice').className = '';
-    $('notice').textContent = number.format(issues.length) + '건을 가져왔습니다.';
+    await read();
   } catch (error) {
-    $('notice').className = 'error';
-    $('notice').textContent = error.message || '파일을 가져오지 못했습니다.';
+    if (error.name === 'NotAllowedError') {
+      setNotice('브라우저에서 폴더 읽기 권한을 허용하거나 파일을 직접 열어 주세요.', true);
+    } else if (error.name !== 'AbortError') {
+      setNotice(error.message || '파일을 읽을 수 없습니다.', true);
+    }
   } finally {
-    $('notice').hidden = false;
-    input.value = '';
-    input.disabled = false;
-    $('upload-text').textContent = '엑셀 가져오기';
+    reading = false;
+    controls.forEach(id => $(id).disabled = false);
+    $('folder-files').disabled = !folderFiles.length;
   }
+}
+
+async function showIssueFile(file) {
+  setNotice('엑셀을 읽는 중…');
+  issues = await window.importIssues(file);
+  $('source').textContent = $('source').title = file.name;
+  renderData();
+  setNotice(number.format(issues.length) + '건을 불러왔습니다.');
+}
+
+async function showFolder(name, files) {
+  folderFiles = files.filter(file => isIssueFile(file.name)).sort((a, b) =>
+    b.lastModified - a.lastModified || a.name.localeCompare(b.name, 'ko')
+  );
+  $('folder-bar').hidden = false;
+  $('folder-name').textContent = $('folder-name').title = name;
+  $('refresh-label').textContent = directory ? '폴더 다시 읽기' : '폴더 다시 선택';
+  $('folder-files').replaceChildren(...folderFiles.map((file, index) => new Option(file.name, String(index))));
+  if (folderFiles.length) {
+    await showIssueFile(folderFiles[0]);
+  } else {
+    $('folder-files').append(new Option('지원하는 파일 없음', ''));
+    setNotice('선택한 폴더 바로 아래에 XLSX, XLSM 또는 CSV 파일을 넣고 다시 열어 주세요.', true);
+  }
+}
+
+async function readDirectory(handle) {
+  setNotice('폴더에서 엑셀을 찾는 중…');
+  const files = [];
+  for await (const entry of handle.values()) {
+    if (entry.kind === 'file' && isIssueFile(entry.name)) {
+      files.push(await entry.getFile());
+    }
+  }
+  directory = handle;
+  await showFolder(handle.name, files);
+}
+
+$('choose-folder').addEventListener('click', () => {
+  if (typeof window.showDirectoryPicker !== 'function') {
+    $('folder-input').click();
+    return;
+  }
+  readLocalFiles(async () => {
+    const handle = await window.showDirectoryPicker({mode: 'read'});
+    await readDirectory(handle);
+  });
+});
+$('folder-input').addEventListener('change', event => {
+  const files = Array.from(event.target.files);
+  event.target.value = '';
+  if (!files.length) return;
+  const name = files[0].webkitRelativePath.split('/')[0];
+  const directFiles = files.filter(file => file.webkitRelativePath.split('/').length === 2);
+  readLocalFiles(async () => {
+    directory = undefined;
+    await showFolder(name, directFiles);
+  });
+});
+$('refresh-folder').addEventListener('click', () => {
+  if (directory) readLocalFiles(() => readDirectory(directory));
+  else $('folder-input').click();
+});
+$('folder-files').addEventListener('change', event => {
+  const file = folderFiles[Number(event.target.value)];
+  if (file) readLocalFiles(() => showIssueFile(file));
+});
+$('file').addEventListener('change', event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (file) readLocalFiles(() => showIssueFile(file));
 });
 window.addEventListener('hashchange', switchTab);
 renderData();

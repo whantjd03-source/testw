@@ -8,3 +8,20 @@
 #bars{padding:8px 24px 24px}.bar-row{display:grid;grid-template-columns:minmax(95px,165px) 1fr 42px;gap:15px;align-items:center;padding:10px 0}.bar-track{height:16px;background:#eef1f8;border-radius:5px;overflow:hidden}.bar-fill{height:100%;background:#4165ed;border-radius:5px}.bar-row strong{text-align:right}
 dialog{margin:0 0 0 auto;border:0;width:min(530px,100%);max-width:none;height:100%;max-height:none;padding:0;color:inherit;box-shadow:-12px 0 45px #19233630}dialog::backdrop{background:#18274470}.drawer-head{display:flex;align-items:center;justify-content:space-between;padding:17px 23px;border-bottom:1px solid var(--line);font-weight:800}#detail-content{padding:25px}#detail-title{font-size:23px;margin:10px 0 23px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:17px;background:#f7f9fc;padding:16px;border-radius:9px;margin:0 0 24px}.meta dt{color:var(--muted);font-size:12px}.meta dd{margin:4px 0 0;font-weight:700;overflow-wrap:anywhere}.description{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
 @media(max-width:800px){.frame{width:calc(100% - 32px)}.top-inner{gap:22px}.workspace{display:none}nav{gap:16px}.stats{grid-template-columns:repeat(2,1fr);gap:10px}.intro{align-items:flex-start;flex-direction:column}.panel-head,.toolbar{padding-left:14px;padding-right:14px}}@media(max-width:400px){.top-inner{gap:15px}.brand{font-size:16px}nav a{font-size:12px}nav svg{display:none}.stat{padding:12px;gap:8px}}
+.actions{flex-wrap:wrap}
+.upload{border:1px solid transparent}
+.file-picker,.folder-bar select{
+  position:relative;display:inline-flex;align-items:center;gap:7px;padding:9px 12px;
+  border:1px solid #dce4ef;border-radius:8px;background:#fff;color:#42516b;
+}
+.file-picker{font-weight:700;white-space:nowrap;cursor:pointer}
+.file-picker:hover{background:#f5f7fb}
+.file-picker input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.file-picker:focus-within{outline:2px solid var(--blue);outline-offset:3px}
+.folder-bar{
+  display:flex;align-items:center;flex-wrap:wrap;gap:10px;
+  padding:10px 12px;margin-bottom:14px;border:1px solid var(--line);border-radius:10px;background:#fff;
+}
+.folder-name{display:flex;align-items:center;min-width:0;gap:8px;color:#42516b}
+.folder-name svg{flex:none;color:var(--blue)}
+.folder-name strong,.folder-bar select{max-width:min(280px,100%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
