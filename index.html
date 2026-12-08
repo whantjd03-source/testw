@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue Desk · 품질 이슈</title>
+<link rel="stylesheet" href="./style.css">
+<script defer src="./vendor/xlsx.full.min.js"></script>
+<script defer src="./import.js"></script>
+<script defer src="./app.js"></script>
+</head>
+<body>
+<header class="top"><div class="frame top-inner"><a class="brand" href="#issues"><span class="brand-icon" data-icon="layers"></span>Issue Desk</a><nav aria-label="메뉴"><a href="#issues" data-tab="issues"><span data-icon="list"></span>이슈 목록</a><a href="#reports" data-tab="reports"><span data-icon="chart"></span>등록자 통계</a></nav><span class="workspace"><i></i> 품질 워크스페이스</span></div></header>
+<main class="frame">
+<section class="intro"><div><div class="breadcrumb"><span data-icon="home"></span> 품질 관리 <b>›</b> <span id="crumb">이슈 목록</span></div><h1 id="title">이슈 목록</h1><p id="subtitle">테스트에서 발견된 품질 이슈를 한곳에서 확인하세요.</p></div><div class="actions"><span class="source" id="source">샘플 데이터</span><label class="upload"><span data-icon="upload"></span><span id="upload-text">엑셀 가져오기</span><input type="file" id="file" accept=".xlsx,.xlsm,.csv"></label></div></section>
+<p id="notice" role="status" hidden></p>
+<section class="stats" id="stats" aria-label="이슈 요약"></section>
+<section class="panel" id="issues-panel">
+<div class="panel-head"><div><h2>등록된 이슈 <span class="count" id="count"></span></h2><p>이슈 제목을 선택하면 상세 내용을 볼 수 있습니다.</p></div></div>
+<div class="toolbar"><label class="search"><span data-icon="search"></span><input type="search" id="query" placeholder="ID, 요약, 모듈, 차량 검색" aria-label="이슈 검색"><kbd>/</kbd></label><div class="filters"><select id="module" aria-label="모듈"></select><select id="severity" aria-label="중요도"></select><select id="frequency" aria-label="발생빈도"></select><select id="category" aria-label="테스트 유형"></select><button id="reset" class="reset" title="필터 초기화" aria-label="필터 초기화" data-icon="reset"></button></div></div>
+<div class="table-wrap"><table><thead><tr><th>이슈 ID</th><th>요약 <small>SUMMARY</small></th><th>모듈</th><th>중요도</th><th>발생빈도</th><th>발생 버전</th><th>차량 향지</th><th>등록자</th><th aria-label="상세"></th></tr></thead><tbody id="rows"></tbody></table></div>
+<footer class="pagination"><span id="range"></span><div><button id="prev" aria-label="이전 페이지">‹</button><span id="page"></span><button id="next" aria-label="다음 페이지">›</button></div></footer>
+</section>
+<section class="panel" id="reports-panel" hidden><div class="panel-head"><div><h2>등록자별 이슈 건수</h2><p>Submitted by 기준으로 등록 건수를 집계합니다.</p></div></div><div id="bars"></div></section>
+</main>
+<dialog id="detail" aria-labelledby="detail-title"><div class="drawer-head"><span>이슈 상세</span><form method="dialog"><button aria-label="닫기" data-icon="close"></button></form></div><div id="detail-content"></div></dialog>
+</body>
+</html>
